@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS dw.dim_producto (
     producto_id  integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nombre       text NOT NULL UNIQUE,   -- sin las notas "1/" o "2/"
     categoria    text NOT NULL CHECK (categoria IN
-                 ('Hortalizas', 'Legumbres', 'Tubérculos y raíces'))
+                 ('Frutas', 'Hortalizas', 'Legumbres', 'Tubérculos y raíces'))
 );
 
 CREATE TABLE IF NOT EXISTS dw.dim_fecha (
