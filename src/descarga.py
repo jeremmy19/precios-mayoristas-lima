@@ -1,4 +1,4 @@
-"""Descarga a data/raw/gmml los reportes PDF del GMML que todavía falten.
+"""Descarga a data/raw los reportes PDF del GMML y del MMF que todavía falten.
 
 Uso:  python src/descarga.py
 """
@@ -12,18 +12,24 @@ import requests
 from bs4 import BeautifulSoup
 
 ANIO_INICIAL = 2026
-COLECCION = ("https://www.gob.pe/institucion/midagri/colecciones/"
-             "335-reporte-de-ingreso-y-precios-en-el-gran-mercado-mayorista-de-lima")
-CARPETA = Path(__file__).resolve().parent.parent / "data" / "raw" / "gmml"
+BASE = "https://www.gob.pe/institucion/midagri/colecciones/"
+FUENTES = {
+    "gmml": {
+        "coleccion": BASE + "335-reporte-de-ingreso-y-precios-en-el-gran-mercado-mayorista-de-lima",
+        "patron": "gran-mercado-mayorista-de-lima",
+    },
+    "mmf": {
+        "coleccion": BASE + "14-reporte-de-ingreso-y-precios-en-el-mercado-mayorista-de-frutas-n-2",
+        "patron": "mercado-mayorista-de-frutas",
+    },
+}
+CARPETA = Path(__file__).resolve().parent.parent / "data" / "raw"
 CABECERAS = {"User-Agent": "proyecto-estudiantil-precios-lima/0.1"}
-PAUSA = 2  # segundos entre peticiones, para no cargar el servidor
+PAUSA = 1  # segundos entre peticiones, para no cargar el servidor
 
 MESES = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6,
          "julio": 7, "agosto": 8, "setiembre": 9, "septiembre": 9, "octubre": 10,
          "noviembre": 11, "diciembre": 12}
-ENLACE_MES = re.compile(
-    r"informes-publicaciones/.*gran-mercado-mayorista-de-lima.*-("
-    + "|".join(MESES) + r")-(\d{4})/?$")
 FECHA_EN_NOMBRE = re.compile(r"(\d{2})-(\d{2})-(\d{4})\.pdf")
 
 
@@ -39,14 +45,16 @@ def enlaces(html, url_base):
         yield urljoin(url_base, a["href"])
 
 
-def buscar_meses():
+def buscar_meses(coleccion, patron):
     """Recorre las páginas de la colección y devuelve {(año, mes): enlace}."""
+    enlace_mes = re.compile(
+        r"informes-publicaciones/.*" + patron + r".*-(" + "|".join(MESES) + r")-(\d{4})/?$")
     meses = {}
     for hoja in range(1, 21):
-        url = f"{COLECCION}?sheet={hoja}"
+        url = f"{coleccion}?sheet={hoja}"
         nuevos = 0
         for enlace in enlaces(pedir(url).text, url):
-            hallado = ENLACE_MES.search(enlace.split("?")[0].lower())
+            hallado = enlace_mes.search(enlace.split("?")[0].lower())
             if not hallado:
                 continue
             clave = (int(hallado.group(2)), MESES[hallado.group(1)])
@@ -82,11 +90,15 @@ def guardar(url, destino):
     temporal.replace(destino)  # así nunca queda un PDF a medias
 
 
-def main():
-    CARPETA.mkdir(parents=True, exist_ok=True)
-    meses = {k: v for k, v in buscar_meses().items() if k[0] >= ANIO_INICIAL}
+def descargar_fuente(nombre, fuente):
+    """Descarga lo que falte de una fuente y devuelve la lista de fallos."""
+    carpeta = CARPETA / nombre
+    carpeta.mkdir(parents=True, exist_ok=True)
+    print(f"\n== {nombre.upper()} ==")
+    meses = buscar_meses(fuente["coleccion"], fuente["patron"])
+    meses = {k: v for k, v in meses.items() if k[0] >= ANIO_INICIAL}
     if not meses:
-        sys.exit("ERROR: no se encontraron meses. ¿Cambió la página de MIDAGRI?")
+        return [f"{nombre}: no se encontraron meses. ¿Cambió la página?"]
 
     nuevos, fallos = 0, []
     for (anio, mes), url in sorted(meses.items()):
@@ -95,9 +107,9 @@ def main():
         for enlace in sin_fecha:
             print(f"  AVISO, PDF sin fecha en el nombre: {enlace}")
         if not reportes:
-            fallos.append(f"{mes:02d}/{anio}: página sin reportes")
+            fallos.append(f"{nombre} {mes:02d}/{anio}: página sin reportes")
         for fecha, enlace in sorted(reportes.items()):
-            destino = CARPETA / f"{fecha}.pdf"
+            destino = carpeta / f"{fecha}.pdf"
             if destino.exists():
                 continue
             try:
@@ -105,14 +117,25 @@ def main():
                 nuevos += 1
                 print(f"  descargado {destino.name}")
             except (requests.RequestException, ValueError) as error:
-                fallos.append(f"{fecha}: {error}")
+                fallos.append(f"{nombre} {fecha}: {error}")
 
-    print(f"\nMeses revisados: {len(meses)} | PDF nuevos: {nuevos} | "
-          f"total en data/raw/gmml: {len(list(CARPETA.glob('*.pdf')))}")
+    print(f"{nombre.upper()} | meses: {len(meses)} | PDF nuevos: {nuevos} | "
+          f"total en carpeta: {len(list(carpeta.glob('*.pdf')))}")
+    return fallos
+
+
+def main():
+    fallos = []
+    for nombre, fuente in FUENTES.items():
+        try:
+            fallos += descargar_fuente(nombre, fuente)
+        except requests.RequestException as error:
+            fallos.append(f"{nombre}: {error}")
     if fallos:
-        print("Fallos:")
+        print("\nFallos:")
         print("\n".join(f"  {f}" for f in fallos))
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
