@@ -4,3 +4,4 @@ pdfplumber
 psycopg[binary]
 python-dotenv
 streamlit
+fpdf2

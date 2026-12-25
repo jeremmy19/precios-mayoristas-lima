@@ -13,6 +13,8 @@ import psycopg
 import streamlit as st
 from dotenv import load_dotenv
 
+from reporte import generar
+
 RAIZ = Path(__file__).resolve().parent.parent
 MERCADOS = {"Todos": None, "GMML": "GMML", "MMF (frutas)": "MMF2"}
 CATEGORIAS = ["Todas", "Frutas", "Hortalizas", "Legumbres", "Tubérculos y raíces"]
@@ -72,7 +74,15 @@ ultimas = consultar("SELECT mercado, min(fecha) AS desde, max(fecha) AS hasta "
                     "FROM dw.v_diario GROUP BY mercado ORDER BY mercado")
 primera, ultima = ultimas["desde"].min(), ultimas["hasta"].max()
 
-st.title("Precios mayoristas de Lima")
+titulo, lista, boton = st.columns([5, 1.5, 1], vertical_alignment="bottom")
+titulo.title("Precios mayoristas de Lima")
+fechas = consultar("SELECT DISTINCT fecha FROM dw.v_diario ORDER BY fecha DESC")["fecha"]
+dia = lista.selectbox("Fecha del reporte", fechas, format_func=lambda f: f"{f:%d/%m/%Y}")
+url = cadena_conexion()
+# El PDF se genera recién al hacer clic
+boton.download_button("Reporte PDF", data=lambda: generar(url, dia),
+                      file_name=f"reporte_{dia}.pdf", mime="application/pdf",
+                      on_click="ignore", width="stretch")
 c1, c2, c3, c4 = st.columns(4)
 mercado = MERCADOS[c1.selectbox("Mercado", list(MERCADOS))]
 categoria = c2.selectbox("Categoría", CATEGORIAS)
