@@ -2,6 +2,7 @@
 
 Uso:  streamlit run dashboard/app.py
 """
+import hmac
 import os
 from datetime import timedelta
 from decimal import Decimal
@@ -13,6 +14,7 @@ import psycopg
 import streamlit as st
 from dotenv import load_dotenv
 
+from carga_manual import ReporteRechazado, cargar_pdf
 from reporte import generar
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -22,15 +24,23 @@ CATEGORIAS = ["Todas", "Frutas", "Hortalizas", "Legumbres", "Tubérculos y raíc
 st.set_page_config(page_title="Precios mayoristas de Lima", layout="wide")
 
 
-def cadena_conexion():
+def secreto(nombre):
+    """Lee de .env (en tu PC) o de "Secrets" (en Streamlit Community Cloud)."""
     load_dotenv(RAIZ / ".env")
-    url = os.environ.get("DASHBOARD_DATABASE_URL")
-    if not url:
-        try:  # en Streamlit Community Cloud se guarda en "Secrets"
-            url = st.secrets["DASHBOARD_DATABASE_URL"]
+    valor = os.environ.get(nombre)
+    if not valor:
+        try:
+            valor = st.secrets[nombre]
         except (KeyError, FileNotFoundError):
-            st.error("Falta DASHBOARD_DATABASE_URL")
-            st.stop()
+            valor = None
+    return valor
+
+
+def cadena_conexion():
+    url = secreto("DASHBOARD_DATABASE_URL")
+    if not url:
+        st.error("Falta DASHBOARD_DATABASE_URL")
+        st.stop()
     return url
 
 
@@ -74,15 +84,20 @@ ultimas = consultar("SELECT mercado, min(fecha) AS desde, max(fecha) AS hasta "
                     "FROM dw.v_diario GROUP BY mercado ORDER BY mercado")
 primera, ultima = ultimas["desde"].min(), ultimas["hasta"].max()
 
-titulo, lista, boton = st.columns([5, 1.5, 1], vertical_alignment="bottom")
+titulo, calendario, boton = st.columns([5, 1.5, 1.3], vertical_alignment="bottom")
 titulo.title("Precios mayoristas de Lima")
 fechas = consultar("SELECT DISTINCT fecha FROM dw.v_diario ORDER BY fecha DESC")["fecha"]
-dia = lista.selectbox("Fecha del reporte", fechas, format_func=lambda f: f"{f:%d/%m/%Y}")
+dia = calendario.date_input("Fecha del reporte", ultima, min_value=primera, max_value=ultima,
+                            format="DD/MM/YYYY")
+hay_datos = dia in set(fechas)
 url = cadena_conexion()
 # El PDF se genera recién al hacer clic
 boton.download_button("Reporte PDF", data=lambda: generar(url, dia),
                       file_name=f"reporte_{dia}.pdf", mime="application/pdf",
-                      on_click="ignore", width="stretch")
+                      on_click="ignore", width="stretch",
+                      icon=":material/download:", disabled=not hay_datos)
+if not hay_datos:
+    st.warning(f"No hay datos del {dia:%d/%m/%Y}. Elige otra fecha para descargar el reporte.")
 c1, c2, c3, c4 = st.columns(4)
 mercado = MERCADOS[c1.selectbox("Mercado", list(MERCADOS))]
 categoria = c2.selectbox("Categoría", CATEGORIAS)
@@ -109,7 +124,8 @@ if diario.empty:
 estadistica = etiquetar(filtrar(consultar(
     "SELECT * FROM dw.fn_estadistica_producto(%s, %s)", (desde, hasta))))
 
-resumen, precios, abastecimiento = st.tabs(["Resumen", "Precios", "Abastecimiento"])
+resumen, precios, abastecimiento, notas, manual = st.tabs(
+    ["Resumen", "Precios", "Abastecimiento", "Notas", "Carga manual"])
 
 # ---------- Página 1 ----------
 with resumen:
@@ -202,3 +218,56 @@ with abastecimiento:
         else:
             st.caption(f"Correlación: {fila['correlacion'].iloc[0]:.2f} (de -1 a 1). "
                        "Cerca de 0 es una relación débil. No demuestra causa.")
+
+# ---------- Notas ----------
+with notas:
+    st.markdown("""
+### Sobre los datos
+- **Fuente:** reportes diarios en PDF de MIDAGRI, desde enero de 2026.
+- **Mercados:** Gran Mercado Mayorista de Lima (GMML) y Mercado Mayorista de Frutas N° 2 (MMF).
+- **Precios mayoristas**, no los de un mercado de barrio.
+- **Precio por kg:** precio de la unidad de venta (atado, cajón, docena...) dividido entre los
+  kilos equivalentes que declara la fuente. Es una aproximación.
+
+### Días sin información
+- El GMML no publica sábados ni domingos; el MMF no publica domingos.
+- Un día sin reporte se recupera de la columna "Ayer" del reporte siguiente y queda marcado
+  como **recuperado**. El sábado del GMML no se puede recuperar.
+- Algunos feriados y otros días no tienen dato.
+- Los totales de ambos mercados están incompletos cuando uno de ellos no tiene datos.
+
+### Cómo leer los gráficos
+- Según la fuente, Papa Yungay usa el precio de Papa Blanca, y Papa Canchan y Papa Unica el de
+  Papa Color. Esas tres no entran en los rankings de variación e inestabilidad.
+- La correlación entre volumen y precio no demuestra que uno cause el otro.
+- La fuente tiene algunas erratas y reportes mal fechados, que se corrigen al cargar.
+""")
+
+# ---------- Carga manual ----------
+with manual:
+    st.write("Para el administrador: cargar un reporte que no entró automáticamente.")
+    clave_real = secreto("CLAVE_CARGA")
+    url_carga = secreto("CARGA_DATABASE_URL")
+    if not clave_real or not url_carga:
+        st.info("La carga manual no está configurada.")
+    else:
+        clave = st.text_input("Contraseña", type="password")
+        if clave and not hmac.compare_digest(clave.encode(), clave_real.encode()):
+            st.error("Contraseña incorrecta.")
+        elif clave:
+            with st.form("carga"):
+                nombre_mercado = st.selectbox("Mercado del reporte", ["GMML", "MMF (frutas)"])
+                fecha_reporte = st.date_input("Fecha del reporte", format="DD/MM/YYYY")
+                pdf = st.file_uploader("PDF del reporte", type="pdf")
+                enviar = st.form_submit_button("Validar y cargar")
+            if enviar and pdf is None:
+                st.warning("Falta elegir el PDF.")
+            elif enviar:
+                try:
+                    mensaje = cargar_pdf(url_carga, pdf.getvalue(),
+                                         MERCADOS[nombre_mercado], fecha_reporte)
+                except ReporteRechazado as error:
+                    st.error(f"No se cargó nada. {error}")
+                else:
+                    st.cache_data.clear()
+                    st.success(mensaje)
