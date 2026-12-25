@@ -1,0 +1,52 @@
+name: Actualización diaria
+
+on:
+  schedule:
+    - cron: "0 23 * * *" # 23:00 UTC = 6:00 p. m. en Lima
+  workflow_dispatch: # botón "Run workflow" para probarlo a mano
+
+permissions:
+  contents: write # para guardar los PDF nuevos
+
+concurrency:
+  group: actualizacion-diaria
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Obtener el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar librerías
+        run: pip install -r requirements.txt
+
+      - name: Descargar reportes nuevos
+        run: python src/descarga.py
+
+      # Se guardan antes de validar: si algo falla, el PDF queda disponible para revisarlo
+      - name: Guardar los PDF nuevos
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/raw
+          if ! git diff --cached --quiet; then
+            git commit -m "Reportes nuevos (automático)"
+            git pull --rebase
+            git push
+          fi
+
+      - name: Extraer y validar
+        run: python src/extraccion.py
+
+      - name: Cargar en la base
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python src/carga.py

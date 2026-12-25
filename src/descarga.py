@@ -1,6 +1,7 @@
 """Descarga a data/raw los reportes PDF del GMML y del MMF que todavía falten.
 
-Uso:  python src/descarga.py
+Uso:  python src/descarga.py          revisa los dos meses más recientes
+      python src/descarga.py --todo   revisa todos los meses desde ANIO_INICIAL
 """
 import re
 import sys
@@ -99,6 +100,9 @@ def descargar_fuente(nombre, fuente):
     meses = {k: v for k, v in meses.items() if k[0] >= ANIO_INICIAL}
     if not meses:
         return [f"{nombre}: no se encontraron meses. ¿Cambió la página?"]
+
+    if "--todo" not in sys.argv:
+        meses = dict(sorted(meses.items())[-2:])
 
     nuevos, fallos = 0, []
     for (anio, mes), url in sorted(meses.items()):
