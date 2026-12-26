@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS dw.registro_carga (
     tipo            text        NOT NULL,
     fechas_gmml     date[]      NOT NULL,  -- reportes nuevos del GMML (vacío = ninguno)
     fechas_mmf      date[]      NOT NULL,  -- reportes nuevos del MMF
-    filas_cambiadas int         NOT NULL
+    filas_cambiadas int         NOT NULL,
+    avisos          text[]      NOT NULL DEFAULT '{}'  -- valores inusuales por revisar
 );
 
 GRANT SELECT ON dw.registro_carga TO lector, cargador;
