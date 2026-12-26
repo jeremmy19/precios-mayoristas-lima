@@ -86,7 +86,8 @@ erDiagram
 
 Además:
 
-- `staging.reporte_fila`: los datos tal como salen del PDF, antes de convertirlos.
+- `staging.reporte_fila`: las filas ya limpias, todavía como texto, antes de pasar a `dw`.
+  Los originales son los PDF guardados en `data/raw/`.
 - `dw.registro_carga`: historial de cada carga y sus avisos.
 
 ## Calidad de datos
@@ -150,6 +151,5 @@ Proyecto personal sin relación con la institución.
 
 ## Uso de inteligencia artificial
 
-Este proyecto se desarrolló con ayuda de IA (Claude, de Anthropic) en la planificación, gran parte
-del código, el diseño del dashboard y la documentación. Las decisiones sobre el alcance, la
-instalación, la puesta en producción y la revisión de los resultados estuvieron a mi cargo.
+Proyecto desarrollado con apoyo de IA (Claude, de Anthropic) como asistente en la planificación,
+el código, el diseño y la documentación.
