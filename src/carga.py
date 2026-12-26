@@ -52,6 +52,25 @@ WHERE (excluded.origen <> 'recuperado' OR h.origen = 'recuperado')
        excluded.precio_unidad, excluded.origen)
 """
 
+# Fechas cuyo reporte (oficial o manual) aún no estaba en la base; se consulta ANTES de cargar
+SQL_NUEVOS = """
+SELECT DISTINCT s.mercado, s.fecha
+FROM staging.reporte_fila s
+WHERE s.origen <> 'recuperado'
+  AND NOT EXISTS (SELECT 1 FROM dw.v_diario v
+                  WHERE v.fecha = s.fecha AND v.mercado = s.mercado AND v.origen = s.origen)
+ORDER BY s.mercado, s.fecha
+"""
+
+
+def registrar(cur, tipo, nuevos, cambiadas):
+    """Anota la carga en el historial que muestra el dashboard."""
+    cur.execute(
+        "INSERT INTO dw.registro_carga (tipo, fechas_gmml, fechas_mmf, filas_cambiadas) "
+        "VALUES (%s, %s, %s, %s)",
+        (tipo, [f for m, f in nuevos if m == "GMML"],
+         [f for m, f in nuevos if m == "MMF2"], cambiadas))
+
 
 def leer_csv(ruta):
     with open(ruta, encoding="utf-8-sig", newline="") as f:
@@ -85,6 +104,8 @@ def main():
 
         print("3) Fechas y tabla de hechos")
         cur.execute(SQL_FECHAS)
+        cur.execute(SQL_NUEVOS)
+        nuevos = cur.fetchall()
         cur.execute(SQL_HECHOS)
         cambiadas = cur.rowcount
 
@@ -101,6 +122,12 @@ def main():
 
         cur.execute("SELECT count(*) FROM dw.hecho_abastecimiento")
         total = cur.fetchone()[0]
+
+        # GitHub Actions define GITHUB_EVENT_NAME; en tu PC no existe
+        evento = os.environ.get("GITHUB_EVENT_NAME")
+        tipo = {"schedule": "Automática", "workflow_dispatch": "Ejecutada a mano en GitHub",
+                None: "Desde la PC"}.get(evento, evento)
+        registrar(cur, tipo, nuevos, cambiadas)
 
     print(f"OK: {cambiadas} filas nuevas o actualizadas | total en la tabla: {total}")
 

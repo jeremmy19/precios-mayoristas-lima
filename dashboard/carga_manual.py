@@ -9,7 +9,8 @@ import psycopg
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.append(str(RAIZ / "src"))
 
-from carga import COLUMNAS, SQL_FECHAS, SQL_HECHOS, leer_csv  # noqa: E402
+from carga import (COLUMNAS, SQL_FECHAS, SQL_HECHOS, SQL_NUEVOS, leer_csv,  # noqa: E402
+                   registrar)
 from extraccion import leer_pdf, valores  # noqa: E402
 
 
@@ -67,7 +68,10 @@ def cargar_pdf(url, contenido: bytes, mercado: str, fecha: date) -> str:
             for fila in nuevas:
                 copia.write_row([fila[c] for c in nombres])
         cur.execute(SQL_FECHAS)
+        cur.execute(SQL_NUEVOS)
+        nuevos = cur.fetchall()
         cur.execute(SQL_HECHOS)
         cambiadas = cur.rowcount
+        registrar(cur, "Carga manual", nuevos, cambiadas)
 
     return f"Carga correcta: {len(filas)} productos, {cambiadas} filas nuevas o actualizadas."
