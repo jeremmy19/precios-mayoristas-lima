@@ -1,0 +1,48 @@
+name: Mantener activo el dashboard
+
+on:
+  schedule:
+    - cron: "17 */4 * * *" # cada 4 horas (Streamlit duerme la app tras 12 sin visitas)
+  workflow_dispatch:
+
+jobs:
+  visitar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Instalar navegador
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+
+      - name: Visitar el dashboard
+        env:
+          APP_URL: https://precios-mayoristas-lima.streamlit.app/
+        run: |
+          python - <<'EOF'
+          import os, time
+          from playwright.sync_api import sync_playwright
+
+          with sync_playwright() as p:
+              pagina = p.chromium.launch().new_page()
+              pagina.goto(os.environ["APP_URL"], timeout=90_000)
+              pagina.wait_for_timeout(10_000)
+              boton = pagina.get_by_role("button", name="Yes, get this app back up!")
+              if boton.count():
+                  print("Estaba dormida: despertando")
+                  boton.click()
+              # La app carga dentro de un marco: se busca su título en todos
+              limite = time.time() + 240
+              while time.time() < limite:
+                  if any(f.get_by_text("Precios mayoristas").count() for f in pagina.frames):
+                      print("Dashboard activo")
+                      pagina.wait_for_timeout(15_000)
+                      break
+                  pagina.wait_for_timeout(5_000)
+              else:
+                  raise SystemExit("El dashboard no cargó")
+          EOF
