@@ -4,7 +4,7 @@
 CREATE SCHEMA IF NOT EXISTS staging;
 CREATE SCHEMA IF NOT EXISTS dw;
 
--- Datos tal como salen del PDF, sin convertir ni validar
+-- Filas ya limpias por extraccion.py, todavía como texto (los originales son los PDF)
 CREATE TABLE IF NOT EXISTS staging.reporte_fila (
     fila_id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     fecha        date NOT NULL,          -- día al que corresponden los valores
