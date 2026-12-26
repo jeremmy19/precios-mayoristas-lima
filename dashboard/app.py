@@ -471,7 +471,7 @@ def pagina_actualizaciones():
     encabezado("Actualizaciones", "Cada carga de datos y los reportes nuevos que trajo")
     registro = consultar(
         "SELECT ejecutado_en AT TIME ZONE 'America/Lima' AS momento, tipo, fechas_gmml, "
-        "fechas_mmf, filas_cambiadas FROM dw.registro_carga "
+        "fechas_mmf, filas_cambiadas, avisos FROM dw.registro_carga "
         "ORDER BY ejecutado_en DESC LIMIT 200")
     if registro.empty:
         st.info("Todavía no hay cargas registradas. Aparecerán desde la próxima ejecución.")
@@ -495,10 +495,22 @@ def pagina_actualizaciones():
             "Reporte nuevo GMML": registro["fechas_gmml"].map(fechas),
             "Reporte nuevo MMF": registro["fechas_mmf"].map(fechas),
             "Filas nuevas o corregidas": registro["filas_cambiadas"],
+            "Avisos": registro["avisos"].map(len),
         })
         st.dataframe(tabla, hide_index=True, width="stretch")
         st.caption("Si un día no aparece, la carga automática no terminó: el detalle está en "
                    "la pestaña Actions del repositorio.")
+
+    with tarjeta("avisos", "Valores inusuales para revisar", NARANJA):
+        avisos = [(f"{r.momento:%d/%m/%Y %H:%M}", a)
+                  for r in registro.itertuples() for a in r.avisos]
+        if avisos:
+            st.dataframe(pd.DataFrame(avisos, columns=["Carga", "Detalle"]),
+                         hide_index=True, width="stretch")
+        else:
+            st.success("Ninguna carga registrada tiene valores inusuales.")
+        st.caption("Se guardan en la base, pero conviene compararlos con el reporte original. "
+                   "Las reglas están en config/rangos.csv.")
 
 
 # ---------- Menú lateral ----------

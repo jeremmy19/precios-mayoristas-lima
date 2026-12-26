@@ -11,6 +11,8 @@ from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 
+from rangos import revisar
+
 RAIZ = Path(__file__).resolve().parent.parent
 FILAS = RAIZ / "data" / "processed" / "filas.csv"
 PRODUCTOS = RAIZ / "config" / "productos.csv"
@@ -63,13 +65,13 @@ ORDER BY s.mercado, s.fecha
 """
 
 
-def registrar(cur, tipo, nuevos, cambiadas):
+def registrar(cur, tipo, nuevos, cambiadas, avisos):
     """Anota la carga en el historial que muestra el dashboard."""
     cur.execute(
-        "INSERT INTO dw.registro_carga (tipo, fechas_gmml, fechas_mmf, filas_cambiadas) "
-        "VALUES (%s, %s, %s, %s)",
+        "INSERT INTO dw.registro_carga (tipo, fechas_gmml, fechas_mmf, filas_cambiadas, avisos) "
+        "VALUES (%s, %s, %s, %s, %s)",
         (tipo, [f for m, f in nuevos if m == "GMML"],
-         [f for m, f in nuevos if m == "MMF2"], cambiadas))
+         [f for m, f in nuevos if m == "MMF2"], cambiadas, avisos))
 
 
 def leer_csv(ruta):
@@ -102,7 +104,12 @@ def main():
             for fila in filas:
                 copia.write_row([fila[c] for c in nombres])
 
-        print("3) Fechas y tabla de hechos")
+        print("3) Rangos")
+        avisos = revisar(cur)  # con un valor imposible se detiene aquí
+        for aviso in avisos:
+            print("   AVISO:", aviso)
+
+        print("4) Fechas y tabla de hechos")
         cur.execute(SQL_FECHAS)
         cur.execute(SQL_NUEVOS)
         nuevos = cur.fetchall()
@@ -127,7 +134,7 @@ def main():
         evento = os.environ.get("GITHUB_EVENT_NAME")
         tipo = {"schedule": "Automática", "workflow_dispatch": "Ejecutada a mano en GitHub",
                 None: "Desde la PC"}.get(evento, evento)
-        registrar(cur, tipo, nuevos, cambiadas)
+        registrar(cur, tipo, nuevos, cambiadas, avisos)
 
     print(f"OK: {cambiadas} filas nuevas o actualizadas | total en la tabla: {total}")
 

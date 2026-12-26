@@ -12,6 +12,7 @@ sys.path.append(str(RAIZ / "src"))
 from carga import (COLUMNAS, SQL_FECHAS, SQL_HECHOS, SQL_NUEVOS, leer_csv,  # noqa: E402
                    registrar)
 from extraccion import leer_pdf, valores  # noqa: E402
+from rangos import revisar  # noqa: E402
 
 
 class ReporteRechazado(Exception):
@@ -67,11 +68,19 @@ def cargar_pdf(url, contenido: bytes, mercado: str, fecha: date) -> str:
         with cur.copy(f"COPY staging.reporte_fila ({COLUMNAS}) FROM STDIN") as copia:
             for fila in nuevas:
                 copia.write_row([fila[c] for c in nombres])
+        try:
+            avisos = revisar(cur)
+        except ValueError as error:
+            raise ReporteRechazado(str(error)) from error
         cur.execute(SQL_FECHAS)
         cur.execute(SQL_NUEVOS)
         nuevos = cur.fetchall()
         cur.execute(SQL_HECHOS)
         cambiadas = cur.rowcount
-        registrar(cur, "Carga manual", nuevos, cambiadas)
+        registrar(cur, "Carga manual", nuevos, cambiadas, avisos)
 
-    return f"Carga correcta: {len(filas)} productos, {cambiadas} filas nuevas o actualizadas."
+    mensaje = f"Carga correcta: {len(filas)} productos, {cambiadas} filas nuevas o actualizadas."
+    if avisos:
+        mensaje += (f" Hay {len(avisos)} valores inusuales: revísalos en la página "
+                    "Actualizaciones.")
+    return mensaje
