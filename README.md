@@ -140,6 +140,19 @@ python src/carga.py
 streamlit run dashboard/app.py
 ```
 
+## Pruebas
+
+Comprueban que dos reportes conocidos se lean correctamente, que se rechacen archivos o fechas
+que no corresponden y que la validación de rangos funcione. GitHub Actions las ejecuta en cada
+`push`, con una base PostgreSQL temporal.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests -v
+```
+
+En local, las pruebas de rangos se omiten si no se define `TEST_DATABASE_URL`.
+
 ## Fuentes
 
 Ministerio de Desarrollo Agrario y Riego del Perú (MIDAGRI):
