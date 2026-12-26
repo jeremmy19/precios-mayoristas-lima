@@ -1,6 +1,6 @@
 # Precios mayoristas de Lima
 
-Pipeline automatizado que toma los reportes diarios en PDF de MIDAGRI, los valida, los carga en un
+Pipeline automatizado que toma los reportes diarios en PDF de MIDAGRI, los limpia, los valida, los carga en un
 modelo estrella en PostgreSQL y los muestra en un dashboard web.
 
 **Dashboard:** https://precios-mayoristas-lima.streamlit.app/
@@ -19,8 +19,8 @@ modelo estrella en PostgreSQL y los muestra en un dashboard web.
 flowchart LR
     A["MIDAGRI<br/>reportes PDF"] --> B["descarga.py"]
     subgraph GH["GitHub Actions (diario, 6 p. m.)"]
-        B --> C["extraccion.py<br/>lee y valida el formato"]
-        C --> D["carga.py<br/>valida rangos y carga"]
+        B --> C["extraccion.py<br/>extrae, limpia<br/>y valida el formato"]
+        C --> D["carga.py<br/>carga staging,<br/>valida rangos<br/>y transforma a dw"]
     end
     B -. guarda los PDF .-> R[("Repositorio")]
     subgraph NEON["PostgreSQL en Neon"]
@@ -30,6 +30,17 @@ flowchart LR
     W --> E["Dashboard Streamlit<br/>y reporte PDF"]
     M["Carga manual<br/>de un PDF"] --> S
 ```
+
+## Transformación y limpieza
+
+El proceso se hace en dos momentos:
+
+1. **Antes de staging** (`extraccion.py`): convierte las tablas del PDF en filas, quita las notas
+   `1/` y `2/` y los caracteres ocultos, unifica nombres, corrige erratas y fechas, y marca como
+   vacío lo que no tiene dato. La columna "Ayer" permite recuperar días sin reporte.
+2. **De staging a dw** (SQL en `carga.py`): convierte los textos a números, asigna las claves de
+   fecha, mercado y producto, y decide qué dato prevalece (uno recuperado nunca reemplaza a uno
+   oficial o manual).
 
 ## Modelo de datos
 
@@ -128,7 +139,17 @@ python src/carga.py
 streamlit run dashboard/app.py
 ```
 
-## Fuente
+## Fuentes
 
-Ministerio de Desarrollo Agrario y Riego del Perú (MIDAGRI). Proyecto personal sin relación
-con la institución.
+Ministerio de Desarrollo Agrario y Riego del Perú (MIDAGRI):
+
+- [Reporte de ingreso y precios en el Gran Mercado Mayorista de Lima](https://www.gob.pe/institucion/midagri/colecciones/335-reporte-de-ingreso-y-precios-en-el-gran-mercado-mayorista-de-lima)
+- [Reporte de ingreso y precios en el Mercado Mayorista de Frutas N° 2](https://www.gob.pe/institucion/midagri/colecciones/14-reporte-de-ingreso-y-precios-en-el-mercado-mayorista-de-frutas-n-2)
+
+Proyecto personal sin relación con la institución.
+
+## Uso de inteligencia artificial
+
+Este proyecto se desarrolló con ayuda de IA (Claude, de Anthropic) en la planificación, gran parte
+del código, el diseño del dashboard y la documentación. Las decisiones sobre el alcance, la
+instalación, la puesta en producción y la revisión de los resultados estuvieron a mi cargo.
