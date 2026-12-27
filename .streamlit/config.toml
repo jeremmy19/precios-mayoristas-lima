@@ -13,3 +13,4 @@ backgroundColor = "#111d36"
 
 [client]
 toolbarMode = "minimal"
+showErrorDetails = "none"

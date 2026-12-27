@@ -99,6 +99,15 @@ Además:
 - **Sin duplicados:** la carga se puede repetir y va en una sola transacción.
 - **Trazabilidad:** cada dato es `oficial`, `recuperado` (de la columna "Ayer") o `manual`.
 
+## Carga manual
+
+Sección reservada al administrador, protegida con contraseña, para un reporte que no entró
+automáticamente. Valida el PDF antes de guardar y marca los datos como `manual`.
+
+![Carga manual correcta](docs/carga_correcta.png)
+
+![PDF rechazado porque la fecha no coincide](docs/carga_rechazada.png)
+
 ## Problemas encontrados en la fuente
 
 | Problema                                                                    | Solución                               |

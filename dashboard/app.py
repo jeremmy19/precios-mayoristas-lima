@@ -4,6 +4,7 @@ Uso:  streamlit run dashboard/app.py
 """
 import base64
 import hmac
+import logging
 import os
 from datetime import timedelta
 from decimal import Decimal
@@ -461,6 +462,10 @@ def pagina_carga():
                                      MERCADOS[nombre_mercado], fecha_reporte)
             except ReporteRechazado as error:
                 st.error(f"No se cargó nada. {error}")
+            except Exception:
+                logging.exception("Fallo en la carga manual")  # detalle solo en los registros
+                st.error("No se pudo completar la carga y no se guardó nada. "
+                         "Inténtalo de nuevo en unos minutos.")
             else:
                 st.cache_data.clear()
                 st.success(mensaje)
@@ -556,6 +561,15 @@ with st.sidebar:
     for p in herramientas:
         st.page_link(p)
     st.divider()
-    st.caption(f"Datos hasta el {limites()[2]:%d/%m/%Y}")
+    try:
+        st.caption(f"Datos hasta el {limites()[2]:%d/%m/%Y}")
+    except Exception:
+        logging.exception("No se pudo leer la última fecha")
 
-pagina.run()
+# El detalle técnico va a los registros; el visitante ve un mensaje claro
+try:
+    pagina.run()
+except Exception:
+    logging.exception("Fallo al mostrar la página")
+    st.error("No pudimos mostrar esta información en este momento. "
+             "Vuelve a intentarlo en unos minutos.")
