@@ -110,6 +110,9 @@ def procesar_mercado(carpeta, productos):
     mercado = MERCADOS[carpeta]
     oficiales, ayeres, errores = {}, {}, []
     rutas = sorted((CRUDOS / carpeta).glob("*.pdf"))
+    if rutas and "--todo" not in sys.argv:
+        limite = date.fromisoformat(rutas[-1].stem) - timedelta(days=30)
+        rutas = [r for r in rutas if date.fromisoformat(r.stem) > limite]
     print(f"{mercado}: leyendo {len(rutas)} PDF")
     for i, ruta in enumerate(rutas, 1):
         if i % 50 == 0:
