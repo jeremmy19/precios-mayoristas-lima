@@ -144,7 +144,7 @@ Streamlit y GitHub Actions.
 
 ```bash
 python src/descarga.py --todo
-python src/extraccion.py
+python src/extraccion.py --todo
 python src/carga.py
 streamlit run dashboard/app.py
 ```
